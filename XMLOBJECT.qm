@@ -1,0 +1,272 @@
+class XMLOBJECT
+$catalog !XMLOBJECT global
+* John R. Stokka
+* jrstokka@gmail.com
+* 515-707-7106
+* 11/15/2025
+****************************************
+* xmlobj = object("XMLOBJECT", xmlText)
+* where xmlText is structured xml text with opening and closing tags
+* an xml "document" will have no TagID, properties, or Content
+* It will only have ChildXMLs.  Such as the Descriptor XML tag and the main body XML tag
+* format xml data set
+* <tagid propertya='blah' propertyb='blahb'>this is a value everything outside tag markers
+* <name>this is the name</name>
+* <desc>this is a description</desc>
+* <subtags>
+* <subtag id=1 desc='blah' />
+* <subtag id=2 desc='blah' />
+* </subtags>
+* </tagid>
+*
+*
+*
+
+equ cr to char(13), lf to char(10), eol to char(13):char(10)
+equ am to char(254), vm to char(253), sm to char(252)
+equ false to 0, true to 1
+
+
+private propertyValuePairs
+private numberChildren
+private children(100)
+
+*
+*
+* XML Tag for this element ie. <Tag>
+*
+*
+public Tag
+
+*
+*
+* Content inside xml tag that is outside of any other are ie...
+* <Tag>Content</Tag>
+*
+*
+public Content
+
+*
+*
+* Public Constructor ...
+* tag           tag for xml element, ie. <tag></tag> if this xmlObject is a document then the tag should be specified as '*docroot*' when rendering the xmltext
+*               XML tags will not be rendered for the top level xmlobject '*docroot*'  
+* properties    multi-valued properties for xml element separated by vm, ie. prop1:vm:prop2:vm:prop3
+* values        multi-valued property values for xml element seperated by vm, ie. value1:vm:value2:vm:value3
+* content       non-xml/non-property content inside the xml <Tag>content</Tag>
+*
+*
+public subroutine create.object(tag = '', properties = '', values = '', content = '') VAR.ARGS
+  propertyValuePairs = ''
+  numberChildren = 0
+  Tag = tag
+  propertyValuePairs<1> = properties
+  propertyValuePairs<2> = values
+  Content = content
+  return
+end
+
+*
+*
+* Function returns properly formed XML text for object and any child xmlobjects recursively
+*
+*
+public function ToText()
+  xmlText = ''
+  if Tag <> '*docroot*' then
+    xmlText := '<':Tag
+    numb.properties = dcount(propertyValuePairs<1>, vm)
+    for x = 1 to numb.properties
+      xmlText := ' ':propertyValuePairs<1,x>:'=':propertyValuePairs<2,x>  
+    next x
+    if numberChildren = 0 then
+      xmlText := ' />':eol
+    end else
+      xmlText := '>':eol
+    end
+  end
+  if numberChildren # 0 then
+    for x = 1 to numberChildren
+      xmlText := children(x)->ToText()
+    next x
+
+    if Tag <> '*docroot*' then
+      xmlText := '</':Tag:'>':eol
+    end
+  end
+  return xmlText
+end
+
+*
+*
+* Function returns Proprerty Value Pairs in a dynamic array multi valued attribute 1 containing properties and attribute 2 corresponding values
+*
+*
+public function PropertyValuePairs()
+  return propertyValuePairs
+end
+
+*
+*
+* Function returns all properties of the xml element in multiple values separated by vms
+*
+*
+public function Properties()
+  return propertyValuePairs<1>
+end
+
+*
+*
+* Function returns all property values of the xml element in multiple values separated by vms
+*
+*
+public function Values()
+  return propertyValuePairs<2>
+end
+
+*
+*
+* Function returns number of direct child XML elements inside this XML element
+*
+*
+public function NumberChildren()
+  return numberChildren
+end
+
+*
+*
+* Function returns an xmlObject Child element #x
+*
+*
+public function Child(x)
+  return children(x)
+end
+
+*
+*
+* Function traverses into nested xmlObjects and retrieves values using a formatted path...
+*
+* Example Paths
+* childtagx/@propertyx          Returns value of propertyx from first matching childtagx
+* childtagx/0                   Returns number of matching child xml objects matching childtagx returns array of child xmlObjects in returnedChildren(100)     
+* childtagx/n                   Returns the (n)th child xmlObject matching childtagx
+* childtagx/n/@propertyx        Returns
+*
+* There is no limit to the nesting levels that can be used in the path...
+* Order/OrderLines/OrderLine/1/Item/@ItemNumber
+ 
+public function Get(path, returnedChildren(100)) VAR.ARGS
+  value = ''
+  dim returnedChildren(100)
+  searchObj = me
+  numbsteps = dcount(path, '/')
+  for step = 1 to numbsteps
+    parameter = field(path, '/', step)
+    if step # numbsteps then nextparameter = field(path, '/', step+1) else nextparameter = ''
+    begin case
+      case parameter = '*'    ;* get content
+        value = searchObj->Content
+      case parameter = '@'          ;* all propertys and values in dynamic array
+        value = searchObj->PropertyValuePairs          
+      case parameter[1,1] = '@'     ;* property
+        property = parameter[2,len(parameter)-1]
+        value = searchObj->GetPropertyValue(property)
+      case 1                        ;* simply returning a child object by name and optional index for multiple
+        searchTag = parameter
+        index = 1
+        numbReturned = 0
+        foundCount = 0
+        skipStep = false
+        searchobjnumberchildren = searchObj->NumberChildren()
+        for x = 1 to searchobjnumberchildren
+          if searchObj->Child(x)->Tag = searchTag then
+            foundCount += 1
+            if nextparameter = '0' then
+              returnedChildren(foundCount) = searchObj->Child(x)
+              value = foundCount
+              if step # numbsteps then skipStep = true ;* skip a step cause we just used a tag AND an index
+            end else if (nextparameter # '') and (nextparameter matches '0N') then
+              * return nth matching
+              searchIndex = nextparameter
+              if searchIndex = foundCount then
+                value = searchObj->Child(x)
+                searchObj = searchObj->Child(x)
+                if step # numbsteps then skipStep = true ;* skip a step cause we just used a tag AND an index
+                exit
+              end
+            end else
+              * return first matching
+              value = searchObj->Child(x)
+              searchObj = searchObj->Child(x)
+              exit
+            end
+          end
+        next x
+        if skipStep then
+          debug
+          step += 1
+        end
+    end case
+  next step
+  return value
+end
+
+*
+*
+* Function returns value of property by property name
+*
+*
+public function GetPropertyValue(property)
+  locate(property, propertyValuePairs,1; mvm) then value = propertyValuePairs<2,mvm> else value = ''
+  return value
+end
+
+*
+*
+* Function sets value of property by property name
+*
+*
+public subroutine Set(property, value)
+  locate(property, propertyValuePairs,1; mvm) then
+    propertyValuePairs<2, mvm> = value
+  end else
+    mvm = dcount(propertyValuePairs<1>, vm) + 1
+    propertyValuePairs = insert(propertyValuePairs, 1, mvm; property)
+    propertyValuePairs = insert(propertyValuePairs, 2, mvm; value)
+  end
+  return
+end
+
+*
+*
+* Function adds a child xmlObject to the current xmlObject
+*
+*
+public subroutine AddChild(objChildXML)
+  numberChildren += 1
+  children(numberChildren) = objChildXML
+  return
+end
+
+*
+*
+* Subroutine returns number and array of child xmlObjects matching a searchTag
+*
+*
+public subroutine GetChildrenByTag(searchTag, numbReturned, returnedChildren(100))
+  numbReturned = 0
+  for x = 1 to numberChildren
+    if children(x)->Tag = searchTag then
+      numbReturned += 1
+      returnedChildren(x) = children(x)
+    end
+  next x
+  return
+end
+
+dim children(100)
+
+end
+
+
+ 

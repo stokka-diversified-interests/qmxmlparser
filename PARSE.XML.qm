@@ -1,0 +1,405 @@
+SUBROUTINE PARSE.XML(XML, pos, thisCharacter, lastCharacter, thisExpression, eStack, nStack, oStack, lStack, xStack, ePointer, oPointer, lPointer, eCount, oCount, lCount, levelOperatorCount, LevelExpressionCount, debugging, objXML, mat USR.ARGUMENTS, mat GEN.ARGUMENTS)
+* PARSE.XML
+* A recursive subroutine that parses XML text and returns and XML object (objXML) to the caller.
+* John R. Stokka
+* jrstokka@gmail.com
+* 515-707-7106
+* 11/15/2025
+****************************************
+include gen-bp gen.include
+* format xml data set
+* <tagid propertya='blah' propertyb='blahb'>this is a value everything outside tag markers
+* <name>this is the name</name>
+* <desc>this is a description</desc>
+* <subtags>
+* <subtag id=1 desc='blah' />
+* <subtag id=2 desc='blah' />
+* </subtags>
+* </tagid>
+*
+* Each time a new XML tag is encountered the suborutines is called and each time a closing xml tag is encountered, the subroutine returns the XML object being processed.
+*
+* XML         The original XML text that is being parsed.
+* pos         The position of the XML document that is being parsed at the current time.
+* debugging   Set to true if debugging and false if not
+* objXML      The XML Object that is returned after parsing completed (upon reaching the closing tag...
+*
+inputnull ' '
+prompt ''
+equ true to 1, false to 0
+equ sm to char(252), vm to char(253), am to char(254)
+equ sq to char(39), dq to char(34)
+equ op to char(40), cp to char(41)
+equ ox to '<'
+equ cx to '>'
+equ cr to char(13)
+equ lf to char(10)
+equ slash to '/'
+objXML = object("XMLOBJECT")
+thisTagName = ''            ; * the current tag name being traversed
+endTagName = ''             ; * the tag name in the ending tag xml
+thisPropertyName = ''       ; * the current property name being traversed
+if pos = 0 then
+    if debugging then
+      print str('+',79)
+      print 'PARSE.XML ENTERED FIRST TIME INIT'
+      print str('+',79)
+    end
+    thisCharacter = ''
+    lastCharacter = ''
+    thisExpression = ''         ; * the current expression builting built
+    eStack = ''                 ; * the stack of expressions for testing
+    nStack = ''                 ; * the stack of level numbers corrsponding to expressions for testing
+    oStack = ''                 ; * the stack of operators/functions
+    lStack = ''                 ; * the stack of level pointers identifying number of operators in each level
+    xStack = ''                 ; * the stack of actual execution if desired for runtime
+    ePointer = 0
+    oPointer = 0
+    lPointer = 0
+    eCount = 0
+    oCount = 0
+    lCount = 0
+    thisTagName = '*docroot*'    ;* set this after push level to cement it
+    objXML->Tag = thisTagName
+end else
+    if debugging then
+      print str('+',79)
+      print 'PARSE.XML ENTERED lC[':lCount:'] eC[':eCount:'] oC[':oCount:'] lP[':lPointer:'] eP[':ePointer:'] oP[':oPointer:']'
+      print str('+',79)
+    end
+end
+levelOperatorCount = 0
+levelExpressionCount = 0
+levelLastPush = ''
+quoteTerminator = ''
+inQuote = 0
+inTagName = 0
+inPropertyName = 0
+inProperty = 0
+inDeclaration = 0
+inAttribute = 0
+inContent = 0
+inEndTag = 0
+inTag = 0
+xmlLength = len(XML)
+innerXML = ''
+displayXML = XML
+convert cr to '.' in displayXML
+convert lf to '.' in displayXML
+* this happens on each time a new tag gets started
+if thisExpression = ox then inTag = 1
+loop
+    pos += 1
+while (pos <= xmlLength)
+    lastCharacter = thisCharacter
+    thisCharacter = XML[pos,1]
+    if (pos < xmlLength) then nextCharacter = XML[pos+1,1] else nextCharacter = ''
+    if debugging then
+        print str('-',78)
+        print 'pos:':pos 'l#3':'': ~
+            'lvl:':lPointer 'l#2':'': ~
+            'inQ:':inQuote 'l#1':'[':quoteTerminator 'l#1':']':'': ~
+            'inT:':inTag 'l#1':'[ ]':'': ~
+            'inD:':inDeclaration 'l#1':'[ ]':'': ~
+            'inE:':inEndTag 'l#1':'[ ]':'': ~
+            'inC:':inContent 'l#1':'[ ]':'': ~
+            'inP:':inProperty 'l#1':'[ ]':' ': ~
+            'thisTagName: ':thisTagName:' ': ~
+            'thisCharacter: ':thisCharacter:' expn: ':thisExpression
+        print
+        if (pos > 70) then
+          print displayXML[pos-69,79]
+          print space(69):'^'
+        end else
+          print displayXML[1,79]
+          print space(pos-1):'^'
+        end
+    end
+    *
+    * are we in quotes if so look for terminator otherwise we are tacking on
+    *
+    if inQuote then
+        thisExpression := thisCharacter
+        if thisCharacter = quoteTerminator then
+            if inProperty then
+                thisValue = thisExpression
+                if debugging then
+                    print str('*',79)
+                    print 'adding Property: [':thisPropertyName:'] Value: [':thisValue:']'
+                    print str('*',79)
+                end
+                objXML->Set(thisPropertyName, thisValue)
+                inProperty=false
+            end
+            inQuote = 0
+            quoteTerminator = ''
+            gosub pushExpression
+        end
+    end else if inContent then
+        if thisCharacter = ox then
+            if thisExpression # '' then
+                objXML->Content = thisExpression
+            end
+            gosub pushExpression ; * this is content that is getting pushed if anything...           
+            thisExpression := thisCharacter
+            inContent = 0
+            if nextCharacter = slash then
+                inEndTag = 1
+                gosub popLevel
+            end else
+                * every open tag marker is like an open parentheses and needs to begin a new child xml object
+                call PARSE.XML(XML, pos, thisCharacter, lastCharacter, thisExpression, eStack, nStack, oStack, lStack, xStack, ePointer, oPointer, lPointer, eCount, oCount, lCount, levelOperatorCount, levelExpressionCount, debugging, newObjXML, mat USR.ARGUMENTS, mat GEN.ARGUMENTS)
+                objXML->AddChild(newObjXML)
+                if debugging then
+                    print 'back from PARSE.XML inTag=[':inTag:']'
+                end
+            end
+        end
+        *continue
+    end else if inEndTag then
+        if thisCharacter = cx then
+            thisExpression := thisCharacter
+            gosub pushExpression
+            inEndTag = 0
+            goto endOfProgram
+            *continue
+            * we just closed and end tag so we need to pop a level and realize we are back on the parent tag (like a closing parentheses)
+            *gosub popLevel this happens when we first see a / after an open <
+        end else
+            thisExpression := thisCharacter
+            endTagName := thisCharacter
+        end
+    end else if inTag then
+        if thisCharacter = '?' or thisCharacter = slash then
+            if lastCharacter = ox then
+                if thisCharacter = '?' then
+                    inDeclaration = 1
+                end else
+                    gosub popLevel
+                    inEndTag = 1
+                end
+            end else
+                inTag = 0
+                inDeclaration = 0
+                inProperty = 0
+                inEndTag = 1
+            end
+            thisExpression := thisCharacter
+            *continue
+        end else if thisCharacter = cx then
+            if thisTagName = '' then
+                thisTagName = thisExpression[2,len(thisExpression)-1] ; *remove the leading <
+                objXML->Tag = thisTagName
+            end
+            thisExpression := thisCharacter
+            gosub pushExpression
+            * we can't be in an end tag because the logic is before this if... so we have to push the level after we push the expression
+            gosub pushLevel
+            inTag = 0
+            inDeclaration = 0
+            inProperty = 0
+            inContent = 1
+            content = ''
+            *continue
+        end else
+            * evaluate everything as lower case unless it's in quotes
+            * thisCharacter = oconv(thisCharacter,'mcl')
+            if thisCharacter = ' ' or thisCharacter = cr or thisCharacter = lf then
+                * whitespace do nothing
+                if thisTagName = '' then
+                    thisTagName = thisExpression[2,len(thisExpression)-1] ; *remove the leading <
+                    objXML->Tag = thisTagName
+                    gosub pushExpression
+                end else
+                    * we just finished an attribute x=y
+                    gosub pushExpression
+                end
+                *continue
+            end else if thisCharacter = sq or thisCharacter = dq then
+                inQuote = 1
+                quoteTerminator = thisCharacter
+                gosub pushExpression
+                thisExpression = thisCharacter
+                *continue
+            end else if thisCharacter = '=' then
+                inProperty = 1
+                thisPropertyName = thisExpression
+                thisExpression := thisCharacter
+                gosub pushExpression
+                *continue
+            end else
+                thisExpression := thisCharacter
+                *continue
+            end
+        end
+    end else
+        if thisCharacter = ox then
+            * we are hitting a root level tag because we are not inside of anything
+            thisExpression := thisCharacter
+            if nextCharacter = slash then
+                inEndTag = 1
+                gosub popLevel
+            end else
+                * every open tag marker is like an open parentheses and needs to begin a new child xml object
+                call PARSE.XML(XML, pos, thisCharacter, lastCharacter, thisExpression, eStack, nStack, oStack, lStack, xStack, ePointer, oPointer, lPointer, eCount, oCount, lCount, levelOperatorCount, levelExpressionCount, debugging, newObjXML, mat USR.ARGUMENTS, mat GEN.ARGUMENTS)
+                objXML->AddChild(newObjXML)
+                if debugging then
+                    print 'back from PARSE.XML inTag=[':inTag:']'
+                end            
+            end
+        end else
+            * this is probably an error condition!!!
+            if thisCharacter = ' ' or thisCharacter = cr or thisCharacter = lf then
+                * do nothing because it's just empty whitespace...
+            end else
+                print @(-13):'ERROR!!! thisExpression: ':thisExpression:' length: ':len(thisExpression):' thisCharacter: ':thisCharacter:@(-14)
+            end
+        end
+    end
+    *
+    *
+    *
+    if debugging then
+        print 'pos:':pos 'l#3':' ': ~
+            'lvl:':lPointer 'l#2':' ': ~
+            'inQ:':inQuote 'l#1':'[':quoteTerminator 'l#1':']':'': ~
+            'inT:':inTag 'l#1':'[ ]':'': ~
+            'inD:':inDeclaration 'l#1':'[ ]':'': ~
+            'inE:':inEndTag 'l#1':'[ ]':'': ~
+            'inC:':inContent 'l#1':'[ ]':'': ~
+            'inP:':inProperty 'l#1':'[ ]':' ': ~
+            'thisTagName: ':thisTagName:' ': ~
+            'thisCharacter: ':thisCharacter:' expn: ':thisExpression
+        print str('-',78)
+        loop
+            print 'enter (d)ump stacks, <RETURN> to continue...':;input option
+        until option = '' do
+            if option = 'd' then
+                print str('-',78)
+                gosub dumpStacks
+                print str('-',78)
+            end
+        repeat
+    end
+repeat
+if lCount > 0 then gosub popLevel
+builtCorrelative = eStack
+if debugging then
+    print str('-',78)
+    print 'final stacks'
+    print str('-',78)
+    gosub dumpStacks
+end
+goto endOfProgram
+*
+*
+dumpStacks:
+*
+*
+    numbl = dcount(lStack,am)
+    numbo = dcount(oStack,am)
+    numbe = dcount(eStack,am)
+    numb = numbl
+    if numbo>numb then numb = numbo
+    if numbe>numb then numb = numbe
+    for p = 1 to numb
+        until p>lPointer and p>oPointer and p>ePointer
+        if p < lPointer then
+            if p=lPointer then pointer = '>' else pointer= ' '
+            print ('level':pointer:'[':p:']') 'l#11':lStack<p> 'l#20':' ':
+        end else print space(32):
+        if p <= oPointer then
+            if p=oPointer then pointer = '>' else pointer= ' '
+            print ('oper':pointer:'[':p:']') 'l#11':oStack<p> 'l#5':' ':
+        end else print space(17):
+        if p <= ePointer then
+            if p=ePointer then pointer = '>' else pointer= ' '
+            print ('expn':pointer:'[':nStack<p>:'][':p:']') 'l#13':eStack<p> 
+        end else print
+    next p
+    print
+return
+*
+*
+pushExpression:
+*
+*
+    if thisExpression # '' then
+        if thisExpression = cr or thisExpression = lf or thisExpression = cr:lf or thisExpression = lf:cr then
+            if debugging then print space(20):'pushExpression Throw Away cr/lf combos...'
+            thisExpression = ''
+            return
+        end else
+            ePointer += 1
+            eCount += 1
+            levelExpressionCount += 1
+            levelLastPush = 'e'
+            eStack = insert(eStack,ePointer;thisExpression)
+            nStack = insert(nStack,ePointer;lPointer)
+            if debugging then print space(20):'pushExpression levelExpressionCount: ':levelExpressionCount 'l#2':' eCount: ':eCount 'l#2':' lvl: ':lPointer 'l#2':' ePointer: ':ePointer 'l#3':' expn(':len(thisExpression):'): ':thisExpression
+            thisExpression = ''
+        end
+    end
+return
+*
+*
+popExpression:
+*
+*
+    poppedTopExpression = 0
+    thisExpression = eStack<ePointer>
+    eStack = delete(eStack,ePointer)
+    nStack = delete(nStack,ePointer)
+    eCount -= 1
+    if ePointer > eCount then
+        ePointer = eCount
+        poppedTopExpression = 1
+    end
+    levelExpressionCount -= 1
+    if debugging then print space(20):'popExpression levelExpressionCount: ':levelExpressionCount 'l#2':' eCount: ':eCount 'l#2':' ePointer: ':ePointer:' thisExpression: ':thisExpression
+return
+*
+*
+pushLevel:
+*
+*
+    if lPointer # 0 then
+        lStack<lPointer,1> = levelExpressionCount
+        lStack<lPointer,2> = levelOperatorCount
+        lStack<lPointer,3> = levelLastPush
+        lStack<lPointer,4> = thisTagName
+        if debugging then print space(20):'pushLevel: lPointer: ':lPointer:' lCount: ':lCount:' levelOperatorCount: ':levelOperatorCount:' levelExpressionCount: ':levelExpressionCount:' levelLastPush: ':levelLastPush:' thisTagName: ':thisTagName                          ;*:' ':' inFunction: ':inFunction
+    end
+    lPointer += 1
+    lCount += 1
+    levelOperatorCount = 0
+    levelExpressionCount = 0
+    levelLastPush = ''
+    thisTagName = ''
+return
+*
+*
+popLevel:
+*
+*
+    lStack = delete(lStack,lPointer)
+    lPointer -= 1
+    lCount -= 1
+    levelExpressionCount = lStack<lPointer,1> + levelExpressionCount
+    levelOperatorCount = lStack<lPointer,2> + levelOperatorCount
+    levelLastPush = lStack<lPointer,3>
+    thisTagName = lStack<lPointer,4>
+    if debugging then print space(20):'popLevel: lPointer: ':lPointer:' lCount: ':lCount:' levelOperatorCount: ':levelOperatorCount:' levelExpressionCount: ':levelExpressionCount:' levelLastPush: ':levelLastPush:' thisTagName: ':thisTagName                          ;*:' ':' inFunction: ':inFunction
+return
+*
+*
+endOfProgram:
+*
+*
+if debugging then
+  print str('+',79)
+  print 'LEAVING PARSE.XML inTag=[':inTag:']'
+  print str('+',79)
+end
+return
+end

@@ -1,0 +1,164 @@
+* John R. Stokka
+* jrstokka@gmail.com
+* 515-707-7106
+* 11/15/2025
+****************************************
+INCLUDE GEN-BP GEN.INCLUDE
+DREC = ''
+CRLF = CHAR(13):CHAR(10)
+*
+XML = ''
+XML := '<?xml version="1.0" encoding="UTF-8" ?>'
+XML := CRLF:'<Order EnterpriseCode="SPR" BuyerOrganizationCode="9999999.99" DraftOrderFlag="N" OrderType="04" ShipNode="23" IsShipComplete="N" IsShipSingleNode="N" CancelOrderOnBackorder="N" CustomerPONo="00124" CustCustPONo="00124" EntryType="FTP">' 
+XML := CRLF:'<PersonInfoShipTo FirstName="John Doe" AddressLine1="123 Main RD" City="BUTLER" State="PA" ZipCode="16001" Country="USA" />' 
+XML := CRLF:'<PersonInfoContact FirstName="Department of OP" />' 
+XML := CRLF:'<OrderLines>' 
+XML := CRLF:'<OrderLine PrimeLineNo="1" CustomerLinePONo="1">' 
+XML := CRLF:'<OrderLineTranQuantity TransactionalUOM="EA" OrderedQty="5" />' 
+XML := CRLF:'<Item CustomerItem="TCO27900" />'
+XML := CRLF:'<Instructions>'
+XML := CRLF:'<Instruction InstructionText="237009" />'
+XML := CRLF:'</Instructions>'
+XML := CRLF:'</OrderLine>'
+XML := CRLF:'<OrderLine PrimeLineNo="2" CustomerLinePONo="2">' 
+XML := CRLF:'<OrderLineTranQuantity TransactionalUOM="BX" OrderedQty="3" />' 
+XML := CRLF:'<Item CustomerItem="SMD153L" />'
+XML := CRLF:'<Instructions>'
+XML := CRLF:'<Instruction InstructionText="237009" />'
+XML := CRLF:'</Instructions>'
+XML := CRLF:'</OrderLine>'
+XML := CRLF:'<OrderLine PrimeLineNo="3" CustomerLinePONo="3">' 
+XML := CRLF:'<OrderLineTranQuantity TransactionalUOM="DZ" OrderedQty="11" />' 
+XML := CRLF:'<Item CustomerItem="TCO27900" />'
+XML := CRLF:'<Instructions>'
+XML := CRLF:'<Instruction InstructionText="237009" />'
+XML := CRLF:'</Instructions>'
+XML := CRLF:'</OrderLine>'
+XML := CRLF:'</OrderLines>' 
+XML := CRLF:'<Extn>'
+XML := CRLF:'<EXTNSprOrderHeaderList>'
+XML := CRLF:'<EXTNSprOrderHeader ShipMethod="00" UseSprinters="N" PricedPackSlip="D" CanNonUps="N" ParcelZone="9" ShowCost="N" ShowList="N" OneOrder="Y" ListCost="L" StdDescs="Y" CurrencyCode="USD" DealerRoute="S.P. EXP (Philadelph" DealerRefNo="MOMS00004608900" DealerAttn="MSG KILGORE" DealerOrder="31797" UseDcAddr="N" />'
+XML := CRLF:'</EXTNSprOrderHeaderList>'
+XML := CRLF:'</Extn>'
+XML := CRLF:'</Order>'
+FQPN = '\JRSTEST.TXT'
+OSWRITE XML TO FQPN ON ERROR
+  PRINT 'HERE IS THE'
+  PRINT 'ERROR TEXT'
+END
+OPENSEQ FQPN READONLY TO THE.DOS.FILE ELSE STOP 201,FQPN
+PRINT
+PRINT 'Reading ':FQPN:'...'
+X = 0
+EOF = 0
+LOOP
+    READSEQ PREC FROM THE.DOS.FILE ELSE EOF = 1
+UNTIL EOF DO
+ X = X + 1
+ PRINT 'Line: ':X:' ':PREC
+REPEAT
+PRINT 'FILE ':FQPN:' ':X:' records.'
+LINE = STR('-',79)
+PRINT LINE
+PRINT 'PARSE XML'
+PRINT LINE
+XML.LENGTH = LEN(XML)
+pos = 0
+debugging = FALSE
+CALL PARSE.XML(XML, pos, thisCharacter, lastCharacter, thisExpression, eStack, nStack, oStack, lStack, xStack, ePointer, oPointer, lPointer, eCount, oCount, lCount, levelOperatorCount, LevelExpressionCount, debugging, objXML, mat USR.ARGUMENTS, mat GEN.ARGUMENTS)
+xmltext = objXML->ToText()
+print 'starttext'
+print xmltext
+print 'endtext'
+LINE = STR('-',79)
+print "order = objXML->Get('Order'): ":
+order = objXML->Get('Order')
+print order->Tag
+print "value = order->Get('@EnterpriseCode'): ":
+value = order->Get('@EnterpriseCode')
+print value
+print "value = objXML->Get('Order/@EnterpriseCode'): ":
+value = objXML->Get('Order/@EnterpriseCode')
+print value
+print "value = objXML->Get('Order/@BuyerOrganizationCode'): ":
+value = objXML->Get('Order/@BuyerOrganizationCode')
+print value
+print "value = objXML->Get('Order/@DraftOrderFlag'): ":
+value = objXML->Get('Order/@DraftOrderFlag')
+print value
+print "value = objXML->Get('Order/@OrderType'): ":
+value = objXML->Get('Order/@OrderType')
+print value
+print "value = objXML->Get('Order/@ShipNode'): ":
+value = objXML->Get('Order/@ShipNode')
+print value
+print "value = objXML->Get('Order/@IsShipComplete'): ":
+value = objXML->Get('Order/@IsShipComplete')
+print value
+print "value = objXML->Get('Order/@IsShipSingleNode'): ":
+value = objXML->Get('Order/@IsShipSingleNode')
+print value
+print "value = objXML->Get('Order/@CancelOrderOnBackorder'): ":
+value = objXML->Get('Order/@CancelOrderOnBackorder')
+print value
+print "value = objXML->Get('Order/@CustomerPONo'): ":
+value = objXML->Get('Order/@CustomerPONo')
+print value
+print "value = objXML->Get('Order/@EntryType'): ":
+value = objXML->Get('Order/@EntryType')
+print value
+print "value = objXML->Get('Order/PersonInfoShipTo'): ":
+value = objXML->Get('Order/PersonInfoShipTo')
+print value->Tag
+print "value = objXML->Get('Order/PersonInfoShipTo/@'): ":
+value = objXML->Get('Order/PersonInfoShipTo/@')
+print value
+print "value = objXML->Get('Order/PersonInfoShipTo/@FirstName'): ":
+value = objXML->Get('Order/PersonInfoShipTo/@FirstName')
+print value
+print "value = objXML->Get('Order/PersonInfoShipTo/@AddressLine1'): ":
+value = objXML->Get('Order/PersonInfoShipTo/@AddressLine1')
+print value
+print "value = objXML->Get('Order/PersonInfoShipTo/@City'): ":
+value = objXML->Get('Order/PersonInfoShipTo/@City')
+print value
+print "value = objXML->Get('Order/PersonInfoShipTo/@State'): ":
+value = objXML->Get('Order/PersonInfoShipTo/@State')
+print value
+print "value = objXML->Get('Order/PersonInfoShipTo/@ZipCode'): ":
+value = objXML->Get('Order/PersonInfoShipTo/@ZipCode')
+print value
+print "value = objXML->Get('Order/PersonInfoShipTo/@Country'): ":
+value = objXML->Get('Order/PersonInfoShipTo/@Country')
+print value
+print "value = objXML->Get('Order/PersonInfoContact/@FirstName'): ":
+value = objXML->Get('Order/PersonInfoContact/@FirstName')
+print value
+print "value = objXML->Get('Order/Instructions/Instruction/1/@InstructionText'): ":
+value = objXML->Get('Order/Instructions/Instruction/1/@InstructionText')
+print value
+print "value = objXML->Get('Order/OrderLines/OrderLine/0'): ":
+dim orders(100)
+numbOrders = objXML->Get('Order/OrderLines/OrderLine/0', mat orders)
+print numbOrders
+for x = 1 to numbOrders
+  print 'order ':x:': ':orders(x)->Get('Item/@CustomerItem')
+next x
+print "value = objXML->Get('Order/OrderLines/OrderLine/1'): ":
+value = objXML->Get('Order/OrderLines/OrderLine/1')
+print 'item: ':value->Get('Item/@CustomerItem')
+print "value = objXML->Get('Order/OrderLines/OrderLine/2'): ":
+value = objXML->Get('Order/OrderLines/OrderLine/2')
+print 'item: ':value->Get('Item/@CustomerItem')
+print "value = objXML->Get('Order/OrderLines/OrderLine/3'): ":
+value = objXML->Get('Order/OrderLines/OrderLine/3')
+print 'item: ':value->Get('Item/@CustomerItem')
+print "value = objXML->Get('Order/OrderLines/OrderLine/1/Item/@CustomerItem'): ":
+value = objXML->Get('Order/OrderLines/OrderLine/1/Item/@CustomerItem')
+print 'item: ':value
+print "value = objXML->Get('Order/OrderLines/OrderLine/2/Item/@CustomerItem'): ":
+value = objXML->Get('Order/OrderLines/OrderLine/2/Item/@CustomerItem')
+print 'item: ':value
+print "value = objXML->Get('Order/OrderLines/OrderLine/3/Item/@CustomerItem'): ":
+value = objXML->Get('Order/OrderLines/OrderLine/3/Item/@CustomerItem')
+print 'item: ':value
